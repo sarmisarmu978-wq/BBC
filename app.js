@@ -49,7 +49,7 @@
     const map = new Map();
     for (const r of rows) {
       const pid = r.sender_id === me.id ? r.receiver_id : r.sender_id;
-      const c = map.get(pid) || { id: pid, last: r.body, unread: 0 };
+      const c = map.get(pid) || { id: pid, last: r.body, t: r.created_at, unread: 0 };
       if (r.receiver_id === me.id && !r.read_at) c.unread++;
       map.set(pid, c);
     }
@@ -87,10 +87,16 @@
   K.gdel = async id => ok(await db.from('group_messages').delete().eq('id', id));
 
   // Belajar bareng
-  K.discussions = async () => ok(await db.from('study_discussions').select('*,profiles(name)').is('parent_id', null).order('created_at', { ascending: false }).limit(50));
+  K.discussions = async m => {
+    let q = db.from('study_discussions').select('*,profiles(name)').is('parent_id', null);
+    if (m) q = q.like('title', `#m:${m}|%`);
+    return ok(await q.order('created_at', { ascending: false }).limit(50));
+  };
   K.dthread = async id => ok(await db.from('study_discussions').select('*,profiles(name)').or(`id.eq.${id},parent_id.eq.${id}`).order('created_at'));
-  K.post = async (title, body, code, parent) => ok(await db.from('study_discussions').insert({
-    author_id: me.id, parent_id: parent || null, title: parent ? null : clean(title, 120), body: clean(body, 4000), code: String(code || '').slice(0, 8000) || null
+  K.post = async (title, body, code, parent, materi) => ok(await db.from('study_discussions').insert({
+    author_id: me.id, parent_id: parent || null,
+    title: parent ? null : (materi ? `#m:${materi}|${clean(title, 100)}` : clean(title, 120)),
+    body: clean(body, 4000), code: String(code || '').slice(0, 8000) || null
   }).select('*,profiles(name)').single());
   K.ddel = async id => ok(await db.from('study_discussions').delete().eq('id', id));
 
