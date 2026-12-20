@@ -86,6 +86,20 @@
   K.gsend = async (gid, body, reply) => ok(await db.from('group_messages').insert({ group_id: gid, sender_id: me.id, body: clean(body, 2000), reply_to: reply || null }).select('*,profiles(name)').single());
   K.gdel = async id => ok(await db.from('group_messages').delete().eq('id', id));
 
+  // Indikator mengetik (Realtime Broadcast, tidak disimpan di database)
+  K.room = (key, onType) => {
+    const ch = db.channel('ketik:' + key, { config: { broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'ketik' }, p => {
+      const x = p.payload;
+      if (x && typeof x.name === 'string' && x.uid !== me.id) onType({ name: x.name.slice(0, 30) });
+    }).subscribe();
+    let last = 0;
+    return {
+      ping(name) { const n = Date.now(); if (n - last < 2000) return; last = n; ch.send({ type: 'broadcast', event: 'ketik', payload: { uid: me.id, name: String(name || 'Seseorang').slice(0, 30) } }); },
+      close() { db.removeChannel(ch); }
+    };
+  };
+
   // Belajar bareng
   K.discussions = async m => {
     let q = db.from('study_discussions').select('*,profiles(name)').is('parent_id', null);
